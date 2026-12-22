@@ -2,6 +2,7 @@
 import {useEffect,useState} from 'react'
 import {links,type Entry,type Notice,type Status,type Point} from '@/lib/dmh'
 import {savedBulletin,type ForecastFeed} from '@/lib/forecast'
+import type {ModelFeed} from '@/lib/model'
 import {base,luque} from '@/lib/view'
 type Packet<T>={data?:T;archived?:boolean;at?:number;failed?:boolean}
 type Feeds={daily:Packet<Entry[]>;auto:Packet<Entry[]>;weather:Packet<Entry[]>;notice:Packet<Notice>;status:Packet<Status[]>}
@@ -14,6 +15,7 @@ async function read<T=unknown>(id:string){
 }
 export function useData(){
  const [forecast,setForecast]=useState<ForecastFeed>({bulletin:savedBulletin,state:'loading'})
+ const [model,setModel]=useState<ModelFeed>()
  const [feeds,put]=useState<Feeds>(initial)
  const [now,setNow]=useState(0),[attempt,force]=useState(0),[busy,mark]=useState(true)
  const [weather,mode]=useState(false)
@@ -82,6 +84,11 @@ export function useData(){
   document.addEventListener('visibilitychange',check)
   return ()=>{alive=false;clearInterval(timer);window.removeEventListener('online',retry);document.removeEventListener('visibilitychange',check)}
  },[attempt])
+ useEffect(()=>{
+  let alive=true
+  fetch('/api/modelo',{cache:'no-store',signal:AbortSignal.timeout(16000)}).then(r=>r.ok?r.json():Promise.reject()).then((m:ModelFeed)=>{if(alive)setModel(m)}).catch(()=>{if(alive)setModel(undefined)})
+  return ()=>{alive=false}
+ },[feeds.daily.at,attempt])
  function selectPort(id:string){
   mode(false)
   chooseRiver(id)
@@ -89,5 +96,5 @@ export function useData(){
  const archive=(['daily','weather','auto'] as const).filter(k=>feeds[k].archived||feeds[k].failed||!!feeds[k].at&&now-(feeds[k].at||0)>delays[k]*2)
  const checkTimes=Object.values(feeds).flatMap(f=>f.at&&!f.archived?[f.at]:[])
  const lastCheck=checkTimes.length?Math.max(...checkTimes):0
- return {forecast,selectPort,entries,weather,mode,selected,choose,now,feeds,archive,lastCheck,busy,history:historical.id===id?historical:{},refresh:()=>force(x=>x+1)}
+ return {forecast,model,selectPort,entries,weather,mode,selected,choose,now,feeds,archive,lastCheck,busy,history:historical.id===id?historical:{},refresh:()=>force(x=>x+1)}
 }

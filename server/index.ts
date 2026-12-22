@@ -2,7 +2,7 @@ import {createServer, type IncomingMessage, type ServerResponse} from 'node:http
 import {readFile, readdir} from 'node:fs/promises'
 import {extname, join, sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {current, currentForecast, health, startMonitor} from './monitor'
+import {current, currentForecast, currentModel, health, startMonitor} from './monitor'
 
 const root=fileURLToPath(new URL('./public/',import.meta.url))
 const mime:Record<string,string>={
@@ -32,6 +32,7 @@ async function handle(req:IncomingMessage,res:ServerResponse){
   const path=url.pathname
   if(path==='/healthz')return json(200,health())
   if(path==='/api/estimaciones')return json(200,await currentForecast())
+  if(path==='/api/modelo')return json(200,await currentModel())
   if(path==='/api/datos'){
     const result=await current(url.searchParams.get('feed')||'')
     if(result===null)return json(400,{error:'Fuente desconocida'})

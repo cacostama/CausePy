@@ -3,6 +3,7 @@ import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {links, type Entry} from '../lib/dmh'
 import {savedBulletin, type ForecastFeed} from '../lib/forecast'
+import {collect, modelFeed, restore} from './archive'
 import {period, observations, projection, series, type Source} from './sources'
 
 type Packet={data:unknown, at:number, archived?:boolean}
@@ -17,6 +18,7 @@ const running=new Map<string,Promise<void>>()
 const retryAfter=new Map<string,number>()
 let forecast:ForecastFeed={bulletin:savedBulletin,state:'saved'}
 let diskOk=true
+let modelReady:Promise<void>=Promise.resolve()
 
 async function save(id:string, value:unknown){
   const file=join(folder,id+'.json')
@@ -47,6 +49,8 @@ async function refresh(id:Source){
       const packet={data, at:Date.now()}
       records.set(id,packet)
       if(id!=='notice' && id!=='status') await save(id,packet)
+      // El modelo es un agregado: si falla, los niveles medidos se siguen publicando.
+      if(id==='daily') modelReady=collect(data as Entry[]).then(archive=>save('archivo',archive)).catch(()=>console.warn('No se pudo actualizar el modelo'))
     }
     failures.delete(id)
   }catch(error){
@@ -78,6 +82,7 @@ export async function startMonitor(){
     if(previous?.at>0 && previous.at<=Date.now() && Array.isArray(previous.data) && previous.data.length)
       records.set(id,{...previous,archived:true})
   }
+  restore(await read('archivo'))
   const saved=await read('forecast')
   if(saved?.bulletin?.ports?.length===5 && saved.bulletin.issued>=savedBulletin.issued)
     forecast={...saved,state:saved.pending?'newer':'saved'}
@@ -101,6 +106,12 @@ export async function currentForecast(){
   if(forecast.state==='verified' && Date.now()-(forecast.checked||0)>period.forecast+30000)
     return {...forecast,state:'saved'}
   return forecast
+}
+
+export async function currentModel(){
+  await first.get('daily')
+  await modelReady
+  return modelFeed()
 }
 
 async function updateHistory(id:string){

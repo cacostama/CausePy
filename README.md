@@ -80,6 +80,26 @@ Las proyecciones a 7 y 14 días se cuentan desde la fecha de emisión. El panel 
 
 Si hay un error de red, el servidor vuelve a intentar la consulta. Para niveles y clima se marca la última copia guardada. Ante una falla de verificación, se retiran los avisos y clasificaciones de riesgo. Una falla de red no significa que no haya peligro.
 
+## Predicción propia (experimental)
+
+Además del boletín, el panel calcula una predicción a 1, 3, 7 y 14 días para cinco puertos. Se muestra aparte y rotulada como experimental.
+
+- **Modelo.** Una regresión ridge suma los cambios de nivel de los últimos 14 días en las estaciones río arriba: `nivel(t+h) = nivel(t) + β₀ + Σ βⱼ·cambioⱼ`.
+- **Rango.** Es una predicción conforme: parte del error que no se superó en al menos el 90% de los casos pasados. Se ensancha cuando el río se mueve rápido o cuando fallan las últimas predicciones.
+- **Acierto.** Significa que la medición cayó dentro del rango, no que el valor central sea exacto. A más días, más ancho es el rango.
+- **Cuándo se publica un plazo.** Debe llegar al 90% en el examen desde 2019, en el 20% de días de mayor movimiento y en la crecida de 2026, y tener menos error que suponer que el nivel no cambia. Los demás figuran en evaluación.
+- **Límites.** No usa lluvias. La crecida de 2026 supera los niveles con los que aprendió el modelo. El método se ajustó en tres versiones mirando el mismo examen, así que la prueba más confiable es el acierto en vivo que registra `data/archivo.json`.
+
+Para volver a entrenar, dejá correr el servidor para que complete `data/archivo.json` y ejecutá lo siguiente.
+
+```sh
+node scripts/historial.mjs
+node scripts/entrenar.mjs --guardar
+npm test
+```
+
+El historial viene de [ANA de Brasil](https://www.snirh.gov.br/hidroweb/) y, para Alberdi, de la serie pública de Puerto Formosa que difunde el [INA de Argentina](https://alerta.ina.gob.ar/). Guardá el directorio `data` para conservar el registro de aciertos.
+
 ## Verificación antes de compartir
 
 - Abrí `/healthz`. El estado `ok` confirma que las consultas recientes funcionaron. `degraded` indica que hay una fuente pendiente, una falla o un problema de almacenamiento. Cada fuente incluye el último éxito disponible en UTC. El código HTTP 200 solo indica que la aplicación responde.

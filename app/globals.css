@@ -183,3 +183,25 @@ dialog{border:0;padding:0;color:var(--ink);width:min(530px,94%);max-height:86dvh
 .fc-compact .fc-anchor+.fc-est span{transform:translateX(-5%)}
 .fc-compact .fc-anchor+.fc-est:not(:last-child) strong{transform:translate(-10%,calc(-100% - 8px))}
 @media(max-width:690px){.details:has(.fc-jump) :is(.chart,.summary){min-height:222px}}
+
+/* Predicción propia, siempre separada del boletín oficial */
+.md{border-top:1px solid var(--line);padding:20px 24px 22px;font-size:.92rem;line-height:1.5}
+.md-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.md-head h3{display:flex;align-items:center;gap:8px;font-size:1.1rem}.md-head h3 svg{color:var(--teal)}
+.md-head b{font-size:.8rem;color:#814816;background:#fff1da;border-radius:6px;padding:3px 9px}
+.md-text,.md details{color:var(--muted);margin-top:12px}
+.md-alert{display:flex;gap:9px;background:#fff6e5;color:#814816;border-radius:9px;padding:11px 13px;margin-top:13px}.md-alert svg{flex:none;margin-top:2px}
+.md-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;margin-top:14px}
+.md ul{list-style:none;margin:0;padding:0;display:grid;gap:9px;align-content:start}
+.md li{background:#eff8f7;border-radius:10px;padding:12px 15px;display:grid;grid-template-columns:1fr auto;gap:2px 12px}
+.md li span{font-size:.86rem;color:#42656a}.md li span+strong{grid-row:2;grid-column:1}.md li strong{font-size:1.06rem;color:#0b5552;letter-spacing:-.02em}
+.md li strong+span{grid-row:2;align-self:center}.md li em{grid-column:1/-1;font-style:normal;font-size:.83rem;color:#42656a}
+.md-graph{position:relative;min-height:165px;margin:10px 24px 30px 8px}
+.md-graph svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.md-graph i{position:absolute;width:11px;height:11px;border:2px solid #fff;border-radius:3px;background:#0c7773;transform:translate(-50%,-50%) rotate(45deg)}
+.md-graph .md-now{background:#1478d4;border-radius:50%}
+.md-graph span{position:absolute;top:calc(100% + 9px);transform:translateX(-50%);font-size:.84rem;color:var(--muted);white-space:nowrap}
+.md summary{cursor:pointer;color:var(--teal);font-weight:700}.md details p{margin-top:9px;max-width:86ch}
+.md-formula{background:var(--wash);border-radius:8px;padding:10px 13px;color:#17394a;font-weight:700}
+@media(max-width:940px){.md-grid{grid-template-columns:1fr;gap:16px}.md-graph{height:165px}}
+@media(max-width:690px){.md{padding:16px 15px}.md li{grid-template-columns:1fr}.md li strong+span{grid-row:auto}}

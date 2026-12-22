@@ -1,0 +1,20 @@
+spec:
+  name: cauce-py
+  services:
+    - name: web
+      git:
+        branch: main
+        repo_clone_url: https://github.com/cacostama/CausePy.git
+      dockerfile_path: ./Dockerfile
+      instance_size_slug: apps-s-1vcpu-0.5gb
+      instance_count: 1
+      http_port: 3000
+      health_check:
+        http_path: /healthz
+  ingress:
+    rules:
+      - match:
+          path:
+            prefix: /
+        component:
+          name: web

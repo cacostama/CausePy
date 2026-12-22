@@ -1,0 +1,14 @@
+*
+!app/
+!app/**
+!lib/
+!lib/**
+!scripts/
+!scripts/**
+!server/
+!server/**
+!public/
+!public/**
+!package.json
+!package-lock.json
+!tsconfig.json

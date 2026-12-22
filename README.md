@@ -1,3 +1,91 @@
-# CausePy
+# Cauce PY
 
-**Cauce PY** es un panel independiente para consultar niveles de ríos, proyecciones hidrológicas y datos meteorológicos de Paraguay.
+Panel independiente para consultar los ríos y el clima de Paraguay. El mapa permite elegir estaciones, comparar el nivel con su historial y ver las estimaciones oficiales del río Paraguay para cinco puertos. También se pueden consultar las lluvias, los avisos meteorológicos y los teléfonos de emergencia.
+
+**Para decisiones de emergencia, consultá a las autoridades.** El nivel de una estación no permite determinar si una vivienda se va a inundar. El sitio no recibe pedidos de rescate.
+
+## Publicar con una dirección incluida
+
+[![Desplegar en DigitalOcean](https://www.deploytodo.com/do-btn-blue.svg)](https://cloud.digitalocean.com/apps/new?repo=https://github.com/cacostama/CausePy/tree/main)
+
+1. Abrí el botón o [configurá la aplicación](https://cloud.digitalocean.com/apps/new?repo=https://github.com/cacostama/CausePy/tree/main) en tu cuenta de DigitalOcean.
+2. Revisá el costo antes de confirmar. La plantilla propone un solo servicio web de 512 MiB, sin base de datos, con el puerto interno 3000 y la rama `main`. Mantené una instancia activa para que las consultas continúen sin visitas.
+3. Tras el despliegue, abrí la URL HTTPS asignada, que termina en `.ondigitalocean.app`. Revisá la página y la ruta `/healthz` antes de compartir el enlace.
+4. Si ya tenés un dominio, podés [vincular un subdominio](https://docs.digitalocean.com/products/app-platform/how-to/manage-domains/) más adelante.
+
+Esta opción usa almacenamiento local temporal. Si la plataforma reemplaza el contenedor, el servidor vuelve a consultar las fuentes. Para conservar la última copia al desplegar otra versión, usá la opción con VPS y volumen persistente.
+
+## Publicar en un VPS con dominio propio
+
+Usá un VPS Linux con IP pública, Git, [Docker Engine y Compose](https://docs.docker.com/engine/install/ubuntu/). Un servidor con 1 GB de RAM es un punto de partida para tráfico bajo. Revisá el uso de memoria y transferencia cuando aumenten las visitas.
+
+1. En tu proveedor de DNS, apuntá el registro `A` del dominio o subdominio a la IPv4 del VPS. Configurá `AAAA` solo si el servidor recibe tráfico por IPv6.
+2. Permití TCP 80 y 443 hacia el VPS. Conservá tu acceso de administración. El contenedor de la app solo comparte el puerto 3000 con Caddy dentro de Docker.
+3. Ejecutá lo siguiente en el VPS, con un usuario que pueda usar Docker. Reemplazá el dominio de ejemplo por el tuyo.
+
+```sh
+git clone https://github.com/cacostama/CausePy.git
+cd CausePy
+printf '%s\n' 'DOMAIN=rios.example.com' > .env
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps
+docker compose logs --tail=60 app caddy
+```
+
+Cuando el dominio resuelva al servidor, [Caddy](https://caddyserver.com/docs/automatic-https) se ocupa del certificado y la redirección a HTTPS. Abrí tu dominio con HTTPS y verificá `/healthz`. Para probar por HTTP en tu equipo con Compose, copiá `.env.example` a `.env` y usá `http://localhost`.
+
+Los volúmenes de Compose conservan las últimas mediciones guardadas y los certificados entre reinicios. Evitá borrar los volúmenes si querés conservar esos datos. El archivo `.env` queda fuera de Git y de la compilación de Docker.
+
+### Actualizar el código del VPS
+
+Para desplegar cambios del repositorio, ejecutá en el directorio del proyecto lo siguiente.
+
+```sh
+git pull --ff-only
+docker compose up -d --build
+docker compose ps
+```
+
+Las mediciones se renuevan automáticamente sin ejecutar esos comandos. Para consultar los errores de las fuentes, usá `docker compose logs -f app`.
+
+## Probar en tu computadora
+
+Usá Node.js 24 y npm. Los comandos también funcionan en PowerShell.
+
+```sh
+git clone https://github.com/cacostama/CausePy.git
+cd CausePy
+npm ci
+npm test
+npm start
+```
+
+Entrá en [localhost, puerto 3000](http://127.0.0.1:3000). Si descargaste el ZIP, abrí la carpeta extraída y empezá con `npm ci`. Las pruebas compilan el proyecto y simulan fallas de red sin consultar a los organismos. Para iniciar sin pruebas, ejecutá `npm run build` antes de `npm start`.
+
+## Datos y frecuencia
+
+El proceso Node consulta las fuentes en segundo plano, aunque no haya navegadores conectados. La interfaz solicita las copias al servidor y muestra la fecha de la medición. La hora de consulta puede ser posterior a la lectura original.
+
+| Fuente | Frecuencia de consulta del servidor |
+| --- | --- |
+| [Avisos meteorológicos de la DMH](https://www.meteorologia.gov.py/avisos/) | 1 minuto |
+| [Estaciones meteorológicas](https://www.meteorologia.gov.py/emas/) | 3 minutos |
+| [Niveles convencionales](https://www.meteorologia.gov.py/nivel-rio/indexconvencional.php) y [automáticos](https://www.meteorologia.gov.py/nivel-rio/indexautomatica.php) | 10 minutos. Las mediciones convencionales son diarias |
+| [Estados hidrológicos de SIAGUAPY](https://siaguapy.mades.gov.py/alertas-hidrologicas) | 10 minutos |
+| [Boletín de pronóstico hidrológico de la DMH](https://www.meteorologia.gov.py/publicaciones/) | 30 minutos. El boletín es semanal |
+| Historial de la estación elegida | Bajo demanda, con caché de 15 minutos |
+
+Las proyecciones a 7 y 14 días se cuentan desde la fecha de emisión. El panel informa el margen del boletín. La diferencia mostrada se calcula desde la medición indicada para cada puerto. Si cambia el formato del PDF y se detecta un nuevo informe que no se puede interpretar, el panel remite al informe oficial y oculta las cifras anteriores. La copia de respaldo tiene fechas fijas y deja de mostrarse al vencer.
+
+Si hay un error de red, el servidor vuelve a intentar la consulta. Para niveles y clima se marca la última copia guardada. Ante una falla de verificación, se retiran los avisos y clasificaciones de riesgo. Una falla de red no significa que no haya peligro.
+
+## Verificación antes de compartir
+
+- Abrí `/healthz`. El estado `ok` confirma que las consultas recientes funcionaron. `degraded` indica que hay una fuente pendiente, una falla o un problema de almacenamiento. Cada fuente incluye el último éxito disponible en UTC. El código HTTP 200 solo indica que la aplicación responde.
+- Contrastá las fechas, el puerto y las cifras con las fuentes oficiales. Si cambian el HTML o el PDF, revisá `lib/dmh.ts` y `lib/forecast-reader.ts`.
+- Probá la dirección en el celular sin iniciar sesión. Para un sitio de uso público, conviene supervisar la disponibilidad desde fuera del VPS y tener a mano los enlaces de la DMH.
+
+## Créditos
+
+Datos de la Dirección de Meteorología e Hidrología de Paraguay y de SIAGUAPY del MADES. Coordenadas de referencia y cartografía simplificada de [Natural Earth](https://www.naturalearthdata.com/). Tipografía Inter con licencia incluida en [OFL.txt](public/fonts/OFL.txt). El proyecto es independiente de los organismos citados.

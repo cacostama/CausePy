@@ -1,9 +1,10 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
-import {BookOpen,ChartNoAxesCombined,ChevronDown,ChevronRight,CloudRain,CloudSun,CloudLightning,Clock3,Info,List,Map as MapIcon,Phone,RefreshCw,Search,Star,TriangleAlert,Wind,Droplets,Waves,Thermometer,X,TrendingUp,TrendingDown,Minus,CircleAlert} from 'lucide-react'
+import {BookOpen,ChartNoAxesCombined,ChevronDown,ChevronRight,CloudRain,CloudSun,CloudLightning,Clock3,Info,List,Map as MapIcon,Phone,RefreshCw,Search,Star,TriangleAlert,Wind,Droplets,Waves,Thermometer,X,TrendingUp,TrendingDown,Minus,CircleAlert,MessageCircle} from 'lucide-react'
 import {links,dmh,key,localDay,localTime,type Entry} from '@/lib/dmh'
-import {format,deltaLabel,timeLabel,old,shortDay,classification,freq,base,luque} from '@/lib/view'
+import {format,deltaLabel,timeLabel,old,shortDay,freq,base,luque} from '@/lib/view'
 import {course} from '@/lib/flow'
+import {shareText,whatsapp} from '@/lib/share'
 import {useData} from './useData'
 import Grafico from './Grafico'
 import Mapa from './Mapa'
@@ -40,10 +41,10 @@ function sortStations(list:Entry[],now:number,stars:string[]){
  return [...list].sort((a,b)=>score(a)-score(b)||a.name.localeCompare(b.name,'es'))
 }
 function Details({data:d,star,pick}:{data:Data;star:React.ReactNode;pick:()=>void}){
- const {selected:s,now,archive,history:h,feeds}=d
+ const {selected:s,now,archive,history:h}=d
  if(!s)return <section className="card empty">{d.busy?'Consultando las estaciones…':<div>No se pudo consultar esta red. <a href={d.weather?dmh+'emas/':links.daily} target="_blank" rel="noreferrer">Ver fuente oficial</a></div>}</section>
  const archived=archive.includes(s.kind)
- const state=!archived&&now-(feeds.status.at||0)<1200000&&classification(s,feeds.status.data||[],now)
+ const state=d.stateOf(s)
  const daily=s.kind==='daily'
  const weather=s.kind==='weather'
  const points=h.data&&key(h.data.name)===key(s.name)?h.data.points:[]
@@ -73,6 +74,7 @@ function Details({data:d,star,pick}:{data:Data;star:React.ReactNode;pick:()=>voi
     {state&&state!=='Normal'?<TriangleAlert/>:<Info/>}<span>{state?<><strong>Estado según SIAGUAPY · {state}</strong><span>Clasificación para esta estación</span></>:<><strong>Consultar alertas hidrológicas</strong><span>SIAGUAPY · Ministerio del Ambiente</span></>}</span><ChevronRight/>
    </a>
   </>}
+  <a className="whatsapp" href={whatsapp(shareText(s,state,archived,now,location.origin))} target="_blank" rel="noreferrer"><MessageCircle/>Compartir por WhatsApp</a>
  </section>
 }
 function Report({data:d,open,full=false}:{data:Data;open?:()=>void;full?:boolean}){
@@ -133,7 +135,7 @@ export default function Page(){
   <Report data={d} open={()=>show('notice')}/>
   {d.archive.length>0&&<div className="warn" role="status"><CircleAlert/>Sin actualización de {d.archive.map(k=>({daily:'niveles diarios',auto:'niveles automáticos',weather:'clima'})[k]).join(', ')}. Revisá las fechas de las copias guardadas.</div>}
   <div className="dashboard">
-  <Mapa list={d.entries} selected={s} now={d.now} archive={d.archive} weather={d.weather} onMode={d.mode} onChange={e=>select(e,true)}/>
+  <Mapa list={d.entries} selected={s} now={d.now} archive={d.archive} stateOf={d.stateOf} statusReady={d.statusReady} weather={d.weather} onMode={d.mode} onChange={e=>select(e,true)}/>
   <Details data={d} pick={()=>show('picker')} star={s&&star(s)}/>
   </div>
   <Estimaciones data={d}/>
@@ -166,7 +168,7 @@ export default function Page(){
    {[['911','Policía Nacional'],['132','Bomberos Voluntarios'],['141','Emergencias médicas · SEME']].map(([num,name])=><a key={num} href={'tel:'+num}><Phone/><strong>{num}</strong><span>{name}</span></a>)}
    <p>Este sitio no recibe pedidos de rescate.</p><a target="_blank" rel="noreferrer" className="sourcelink" href="https://www.paraguay.gov.py/estado/poder-ejecutivo/interior">Ver teléfonos en el Portal Paraguay</a></div>}
    {modal==='sources'&&<div className="sources"><p>El servidor consulta las fuentes incluso sin visitantes. La hora de consulta y la de medición pueden ser distintas.</p>
-   <p>El mapa ubica estaciones de forma aproximada. La lista también incluye las que no tienen coordenadas. Un nivel en metros corresponde a la escala de esa estación y no determina el riesgo de una calle o vivienda.</p>
+   <p>El mapa ubica estaciones de forma aproximada. La lista también incluye las que no tienen coordenadas. El color de cada punto es la clasificación oficial de SIAGUAPY, que solo cubre seis puertos: un punto azul no significa que no haya peligro. Un nivel en metros corresponde a la escala de esa estación y no determina el riesgo de una calle o vivienda.</p>
    {urls.map(([name,url,desc])=><a key={url} href={url} target="_blank" rel="noreferrer"><strong>{name}</strong><span>{desc}</span></a>)}
    <p>Marcamos como anteriores las lecturas de clima de más de 30 minutos y los niveles con fecha anterior a hoy. Las favoritas se guardan en este navegador.</p></div>}
    {modal==='picker'&&<div className="picker"><Field q={term} set={look}/>{reference(term)}

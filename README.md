@@ -80,6 +80,8 @@ Las proyecciones a 7 y 14 días se cuentan desde la fecha de emisión. El panel 
 
 Si hay un error de red, el servidor vuelve a intentar la consulta. Para niveles y clima se marca la última copia guardada. Ante una falla de verificación, se retiran los avisos y clasificaciones de riesgo. Una falla de red no significa que no haya peligro.
 
+En el mapa, el color de cada punto es la clasificación de SIAGUAPY y el triángulo indica si el nivel subió o bajó. Solo se asigna un estado si coinciden el puerto, la fecha y el nivel. SIAGUAPY clasifica seis puertos: los demás figuran sin clasificar, lo que no significa que no haya peligro. El botón de WhatsApp comparte la lectura con su fecha y un enlace directo a la estación (`/?estacion=2000086218`).
+
 ## Predicción propia (experimental)
 
 Además del boletín, el panel calcula una predicción a 1, 3, 7 y 14 días para cinco puertos. Se muestra aparte y rotulada como experimental.

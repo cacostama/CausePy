@@ -3,6 +3,18 @@ services:
     build: .
     restart: unless-stopped
     init: true
+    # Aislamiento: sin privilegios, sistema de archivos de solo lectura y recursos acotados.
+    # Solo puede escribir en su volumen de datos, y no puede dejar sin memoria ni CPU a otros servicios.
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 100
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 0.75
     volumes:
       - measurements:/app/data
     logging: &logs

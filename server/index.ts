@@ -20,6 +20,9 @@ await startMonitor()
 async function handle(req:IncomingMessage,res:ServerResponse){
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('Referrer-Policy','no-referrer')
+  res.setHeader('Cross-Origin-Opener-Policy','same-origin')
+  res.setHeader('Cross-Origin-Resource-Policy','same-origin')
+  res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=(), usb=()')
   res.setHeader('Cache-Control','no-store')
   res.setHeader('Content-Security-Policy',"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; form-action 'none'")
   const json=(code:number,data:unknown)=>{
@@ -51,6 +54,10 @@ const server=createServer((req,res)=>{
     res.end()
   })
 })
+// Límites para que conexiones lentas o en exceso no agoten el proceso.
+server.headersTimeout=10_000
+server.requestTimeout=15_000
+server.maxConnections=500
 server.listen(Number(process.env.PORT||3000),process.env.HOST||'127.0.0.1',()=>{
   const addr=server.address()
   if(addr && typeof addr!=='string') console.log('Cauce PY en puerto '+addr.port)

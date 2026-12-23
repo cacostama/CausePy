@@ -1,7 +1,9 @@
 // Entrena y examina el modelo. Uso: node scripts/entrenar.mjs [--guardar]
-// Necesita data/historial.json (scripts/historial.mjs) y data/archivo.json, que el servidor va completando.
+// Necesita data/historial.json (scripts/historial.mjs) y data/cauce.db, que el servidor va completando.
 // Examen: cada año se predice con ajustes, λ y rangos obtenidos solo de años anteriores.
 import {readFile,writeFile} from 'node:fs/promises'
+import {existsSync} from 'node:fs'
+import {openStore} from '../server/store.ts'
 import {adapt,clean,conformal,features,horizons,replayDays,ridge,rise,shift} from '../lib/model.ts'
 
 const target=0.9
@@ -14,7 +16,11 @@ const share=(a,f)=>a.length?a.filter(f).length/a.length:0
 
 const raw=JSON.parse(await readFile('data/historial.json','utf8'))
 const past=Object.fromEntries(Object.entries(raw).map(([id,s])=>[id,clean(s.levels)]))
-const recentRaw=JSON.parse(await readFile('data/archivo.json','utf8')).levels
+function stored(){
+  const store=openStore('data/cauce.db')
+  try{return store.levels(order,'2000-01-01','2999-12-31')}finally{store.close()}
+}
+const recentRaw=existsSync('data/cauce.db')?stored():JSON.parse(await readFile('data/archivo.json','utf8')).levels
 const recent=Object.fromEntries(Object.entries(recentRaw).map(([id,s])=>[id,clean(s)]))
 
 function dataset(series,id,inputs,h,from){

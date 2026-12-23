@@ -1,10 +1,11 @@
 import {mkdir, readFile, rename, writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
-import {links, type Entry} from '../lib/dmh'
+import {links, localDay, type Entry} from '../lib/dmh'
 import {savedBulletin, type ForecastFeed} from '../lib/forecast'
-import {collect, modelFeed, restore} from './archive'
+import {collect, modelFeed} from './archive'
 import {period, observations, projection, series, type Source} from './sources'
+import {backupFile, startStore, type Store} from './store'
 
 type Packet={data:unknown, at:number, archived?:boolean}
 type Feed=keyof typeof links
@@ -18,6 +19,9 @@ const running=new Map<string,Promise<void>>()
 const retryAfter=new Map<string,number>()
 let forecast:ForecastFeed={bulletin:savedBulletin,state:'saved'}
 let diskOk=true
+let store:Store
+let durable=false
+let copied=''
 let modelReady:Promise<void>=Promise.resolve()
 
 async function save(id:string, value:unknown){
@@ -36,6 +40,21 @@ async function read(id:string){
   catch{return undefined}
 }
 
+// Guardar para el análisis es secundario: si falla, el panel sigue mostrando los datos.
+function keep(work:()=>void){
+  try{work()}catch(error){
+    diskOk=false
+    console.error('No se pudo escribir en la base',error instanceof Error?error.message:'')
+  }
+}
+async function copyDaily(){
+  const today=localDay(Date.now())
+  // Una base en memoria está incompleta: nunca debe reemplazar un respaldo bueno.
+  if(!durable||copied===today)return
+  copied=today
+  await store.copyTo(backupFile(folder)).catch(()=>{copied='';console.error('No se pudo hacer el respaldo')})
+}
+
 async function refresh(id:Source){
   try{
     if(id==='forecast'){
@@ -44,13 +63,16 @@ async function refresh(id:Source){
         await save('forecast',forecast)
       })
       await save(id,forecast)
+      keep(()=>store.saveBulletin(forecast.bulletin))
     }else{
       const data=await observations(id)
       const packet={data, at:Date.now()}
       records.set(id,packet)
       if(id!=='notice' && id!=='status') await save(id,packet)
       // El modelo es un agregado: si falla, los niveles medidos se siguen publicando.
-      if(id==='daily') modelReady=collect(data as Entry[]).then(archive=>save('archivo',archive)).catch(()=>console.warn('No se pudo actualizar el modelo'))
+      if(id==='daily') modelReady=collect(store,data as Entry[]).then(()=>{void copyDaily()}).catch(()=>console.warn('No se pudo actualizar el modelo'))
+      if(id==='weather') keep(()=>store.saveWeather(data as Entry[],Date.now()))
+      if(id==='auto') keep(()=>store.saveLevels((data as Entry[]).flatMap(e=>e.level==null||e.maintenance||e.date>localDay(Date.now())?[]:[{station:e.id,day:e.date,cm:Math.round(e.level*100)}]),Date.now(),false))
     }
     failures.delete(id)
   }catch(error){
@@ -63,8 +85,10 @@ async function refresh(id:Source){
       const prior=records.get(id)
       if(prior) records.set(id,{...prior,archived:true})
     }
-    console.warn(new Date().toISOString(),id,error instanceof Error?error.message:'fuente no disponible')
+    const cause=error instanceof Error&&error.cause as {code?:string}|undefined
+    console.warn(new Date().toISOString(),id,error instanceof Error?error.message:'fuente no disponible',cause?cause.code||'':'')
   }
+  keep(()=>store.countFetch(id,localDay(Date.now()),!failures.has(id)))
 }
 
 // One timer per feed. A slow request can delay its own next run but cannot overlap it.
@@ -82,7 +106,12 @@ export async function startMonitor(){
     if(previous?.at>0 && previous.at<=Date.now() && Array.isArray(previous.data) && previous.data.length)
       records.set(id,{...previous,archived:true})
   }
-  restore(await read('archivo'))
+  const opened=await startStore(folder)
+  store=opened.store
+  durable=opened.durable
+  if(!durable)diskOk=false
+  const older=await read('archivo')
+  keep(()=>{if(store.importArchive(older,Date.now()))console.log('Se importó archivo.json a la base')})
   const saved=await read('forecast')
   if(saved?.bulletin?.ports?.length===5 && saved.bulletin.issued>=savedBulletin.issued)
     forecast={...saved,state:saved.pending?'newer':'saved'}
@@ -111,7 +140,7 @@ export async function currentForecast(){
 export async function currentModel(){
   await first.get('daily')
   await modelReady
-  return modelFeed()
+  return modelFeed(store)
 }
 
 async function updateHistory(id:string){

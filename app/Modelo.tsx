@@ -7,6 +7,7 @@ import type {ModelFeed} from '@/lib/model'
 
 const percent=(v:number)=>(Math.floor(v*1000)/10).toFixed(1).replace('.',',')+'%'
 const plural=(n:number)=>n===1?'1 día':n+' días'
+const centimetres=(v:number)=>v.toFixed(1).replace('.',',')+' cm'
 const list=(days:number[])=>days.map(String).join(', ').replace(/, (\d+)$/,' y $1')+(days.length===1&&days[0]===1?' día':' días')
 type Port=ModelFeed['ports'][number]
 
@@ -53,7 +54,7 @@ export default function Modelo({feed,id,name,history}:{feed?:ModelFeed;id:string
     </div>
    </>}
    {port.pending.length>0&&port.estimates.length>0&&<p className="md-text">En evaluación y sin publicar: a {list(port.pending.map(p=>p.days))}. Falta alcanzar el 90% en alguna de las pruebas.</p>}
-   {port.live.cases>0&&<p className="md-text">Desde que se publica: {port.live.hits} aciertos en {port.live.cases} predicciones ya comprobadas.</p>}
+   {port.live.cases>0&&<p className="md-text">Desde que se publica: {port.live.hits} de {port.live.cases} predicciones comprobadas quedaron dentro del rango. El valor central se alejó {centimetres(port.live.error)} en promedio; suponer que el nivel no cambia, {centimetres(port.live.naive)}.</p>}
    <details><summary>Cómo se calcula</summary>
     <p>El agua que sube río arriba llega días después a {name}. El modelo mide cuánto cambió el nivel en cada estación desde Ladario hasta el puerto durante los últimos 14 días, y suma esos cambios con pesos aprendidos de {feed.from.slice(0,4)} a {feed.to.slice(0,4)}.</p>
     <p className="md-formula">nivel previsto = nivel de hoy + β₀ + Σ βⱼ · cambio en la estación j</p>

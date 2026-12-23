@@ -24,7 +24,7 @@ export type Estimate = {day:string; days:number; cm:number; low:number; high:num
 export type PortEstimate = {id:string; name:string; base:string; cm:number; beyond:boolean; estimates:Estimate[]; reason?:string}
 export type Prediction = {port:string; base:string; day:string; days:number; cm:number; low:number; high:number}
 export type ModelFeed = Pick<Trained, 'target'|'trained'|'from'|'to'|'examFrom'> & {
-  ports:(PortEstimate & {live:{cases:number; hits:number}; pending:{days:number; coverage:number; recentCoverage:number}[]})[]
+  ports:(PortEstimate & {live:{cases:number; hits:number; error:number; naive:number}; pending:{days:number; coverage:number; recentCoverage:number}[]})[]
 }
 
 export const horizons = [1, 3, 7, 14]
@@ -137,19 +137,20 @@ function recentRatios(port:PortModel, h:Horizon, series:Record<string, Levels>, 
   return ratios
 }
 
-export function estimate(port:PortModel, series:Record<string, Levels>, today:string, target = 0.9):PortEstimate {
+// Con `all` calcula también los plazos en evaluación. Sirve para medirlos, no para mostrarlos.
+export function estimate(port:PortModel, series:Record<string, Levels>, today:string, target = 0.9, all = false):PortEstimate {
   const own = series[port.id] ?? {}
   const base = Object.keys(own).filter(day => day <= today).sort().at(-1) ?? ''
   const result:PortEstimate = {id:port.id, name:port.name, base, cm:own[base] ?? 0, beyond:(own[base] ?? 0) > port.max, estimates:[]}
   if (!base || base < shift(today, -1)) return {...result, reason:'Falta una medición reciente de este puerto.'}
-  if (!port.horizons.some(h => h.published)) return {...result, reason:'En evaluación: ningún plazo superó el 90% en todas las pruebas.'}
+  if (!all && !port.horizons.some(h => h.published)) return {...result, reason:'En evaluación: ningún plazo superó el 90% en todas las pruebas.'}
   const now = features(series, port.inputs, base)
   if (!now) return {...result, reason:'Faltan mediciones de estaciones río arriba.'}
   // Un plazo corto comprueba sus errores antes. Si ya se ensanchó, los plazos más largos también se ensanchan.
   let factor = 1
   for (const h of port.horizons) {
     factor = Math.max(factor, adapt(recentRatios(port, h, series, base), h.eta, target))
-    if (!h.published) continue
+    if (!all && !h.published) continue
     const cm = Math.round(result.cm + rise(h.fit, now.x)), half = Math.ceil(h.q * (h.floor + now.activity) * factor)
     result.estimates.push({day:shift(base, h.days), days:h.days, cm, low:cm - half, high:cm + half, coverage:h.metrics.coverage, cases:h.metrics.cases,
       recentCoverage:h.metrics.recentCoverage, recentCases:h.metrics.recentCases})

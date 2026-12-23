@@ -1,72 +1,72 @@
 import type {Entry} from '../lib/dmh'
 import {localDay} from '../lib/dmh'
-import {clean, estimate, shift, type Levels, type ModelFeed, type Prediction, type Trained} from '../lib/model'
+import {clean, estimate, shift, type ModelFeed, type PortModel, type Trained} from '../lib/model'
 import trained from '../lib/modelo-entrenado.json'
 import {series} from './sources'
+import type {Level, Store} from './store'
 
 // Niveles diarios acumulados y predicciones emitidas. La DMH solo publica 60 días, así que nada se borra.
-export type Archive = {levels:Record<string, Levels>; predictions:Prediction[]}
 const model = trained as unknown as Trained
 const stations = [...new Set(model.ports.flatMap(port => [port.id, ...port.inputs]))]
-let archive:Archive = {levels:{}, predictions:[]}
-let synced = '', retryAt = 0
+const synced = new Map<string, string>()
+let retryAt = 0
+let ready:{day:string; feed:ModelFeed}|undefined
 
-export function restore(saved:Archive|undefined) {
-  if (saved?.levels && Array.isArray(saved.predictions)) archive = saved
+function level(station:string, day:string, metres:number|null|undefined):Level[] {
+  return metres == null || !Number.isFinite(metres) || !day ? [] : [{station, day, cm:Math.round(metres * 100)}]
 }
-function put(id:string, day:string, metres:number|null|undefined) {
-  if (metres == null || !Number.isFinite(metres) || !day) return
-  const levels = archive.levels[id] ??= {}
-  // Una corrección de la DMH reemplaza el valor de ese día.
-  levels[day] = Math.round(metres * 100)
-}
-async function fill(today:string) {
-  const queue = [...stations]
-  let failed = 0
+// Completa los huecos con la serie de 60 días. Si una estación falla, solo se vuelve a pedir esa.
+async function fill(store:Store, today:string) {
+  const queue = stations.filter(id => synced.get(id) !== today)
   await Promise.all([0, 1].map(async () => {
     for (let id; (id = queue.shift());) {
-      try { for (const point of (await series(id)).points) if (point.day <= today) put(id, point.day, point.value) }
-      catch { failed++ }
+      try {
+        const {points} = await series(id)
+        store.saveLevels(points.filter(p => p.day <= today).flatMap(p => level(id!, p.day, p.value)), Date.now())
+        synced.set(id, today)
+      } catch { retryAt = Date.now() + 600_000 }
     }
   }))
-  if (failed) retryAt = Date.now() + 1_800_000
-  else synced = today
 }
 
-// La primera predicción de cada fecha queda fija. Recalcularla después del hecho falsearía el acierto en vivo.
-function record(today:string) {
-  const known = new Set(archive.predictions.map(p => p.port + p.base + p.days))
-  for (const port of run(today)) for (const e of port.estimates) {
-    if (e.day > today && !known.has(port.id + port.base + e.days))
-      archive.predictions.push({port:port.id, base:port.base, day:e.day, days:e.days, cm:e.cm, low:e.low, high:e.high})
-  }
+function run(store:Store, today:string, port:PortModel, all:boolean) {
+  const levels = Object.fromEntries(Object.entries(store.levels(port.inputs.concat(port.id), shift(today, -100), today))
+    .map(([id, days]) => [id, clean(days)]))
+  return estimate(port, levels, today, model.target, all)
 }
-function run(today:string) {
-  const series = Object.fromEntries(Object.entries(archive.levels).map(([id, levels]) => {
-    const from = shift(today, -100)
-    return [id, clean(Object.fromEntries(Object.entries(levels).filter(([day]) => day >= from && day <= today)))]
-  }))
-  return model.ports.map(port => estimate(port, series, today, model.target))
+// También se guardan los plazos en evaluación, sin mostrarlos, para saber si con el tiempo merecen publicarse.
+function record(store:Store, today:string) {
+  store.savePredictions(model.ports.flatMap(port => {
+    const {base, estimates} = run(store, today, port, true)
+    return estimates.filter(e => e.day > today).map(e => ({port:port.id, base, day:e.day, days:e.days, cm:e.cm, low:e.low, high:e.high,
+      published:port.horizons.some(h => h.days === e.days && h.published)}))
+  }), model.trained, Date.now())
 }
 
-export async function collect(entries:Entry[]):Promise<Archive> {
+export async function collect(store:Store, entries:Entry[]) {
   const today = localDay(Date.now())
-  if (synced !== today && Date.now() >= retryAt) await fill(today)
-  for (const e of entries) if (e.kind === 'daily' && stations.includes(e.id) && !e.maintenance && e.date <= today) put(e.id, e.date, e.level)
-  record(today)
-  return archive
+  if (Date.now() >= retryAt) await fill(store, today)
+  store.saveLevels(entries.filter(e => e.kind === 'daily' && !e.maintenance && e.date <= today).flatMap(e => level(e.id, e.date, e.level)), Date.now())
+  record(store, today)
+  ready = undefined
 }
 
-export function modelFeed():ModelFeed {
+// Se calcula una vez por actualización y no en cada visita.
+export function modelFeed(store:Store):ModelFeed {
   const today = localDay(Date.now())
-  return {
+  if (ready?.day === today) return ready.feed
+  const scores = store.scores(today).filter(s => s.published)
+  const feed:ModelFeed = {
     target:model.target, trained:model.trained, from:model.from, to:model.to, examFrom:model.examFrom,
-    ports:run(today).map(result => {
-      const port = model.ports.find(p => p.id === result.id)!
-      const checked = archive.predictions.filter(p => p.port === port.id && p.day <= today && archive.levels[port.id]?.[p.day] != null)
-      const hits = checked.filter(p => { const real = archive.levels[port.id][p.day]; return real >= p.low && real <= p.high }).length
-      return {...result, live:{cases:checked.length, hits},
+    ports:model.ports.map(port => {
+      const own = scores.filter(s => s.port === port.id)
+      const cases = own.reduce((n, s) => n + s.cases, 0)
+      const average = (pick:'error'|'naive') => cases ? own.reduce((n, s) => n + s[pick] * s.cases, 0) / cases : 0
+      return {...run(store, today, port, false),
+        live:{cases, hits:own.reduce((n, s) => n + s.hits, 0), error:average('error'), naive:average('naive')},
         pending:port.horizons.filter(h => !h.published).map(h => ({days:h.days, coverage:h.metrics.coverage, recentCoverage:h.metrics.recentCoverage}))}
     })
   }
+  ready = {day:today, feed}
+  return feed
 }

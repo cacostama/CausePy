@@ -125,6 +125,20 @@ node scripts/informe.mjs cauce-respaldo.db
 - Cada día se renueva `cauce-respaldo.db`. Si la base se daña, se aparta y se usa ese respaldo. Está en el mismo disco, así que conviene copiarlo a otro lugar de vez en cuando.
 - La base no puede superar 2 GiB. Si no se puede escribir, el panel sigue funcionando y `/healthz` muestra `diskOk` en falso.
 
+## Vigilancia y respaldo externo
+
+Dos tareas de GitHub Actions controlan el sitio desde afuera. Solo funcionan desde la rama principal y necesitan el secreto `SITE_URL` con la dirección pública, sin barra final.
+
+```sh
+gh secret set SITE_URL --body https://rios.example.com
+```
+
+- **Vigilancia.** Cada 15 minutos, aproximadamente, revisa la página, el disco, el certificado y cuánto hace que cada fuente responde. Si algo falla en tres intentos, abre un aviso en Issues y lo asigna al dueño del repositorio. Lo cierra cuando todo vuelve a la normalidad.
+- **Respaldo diario.** Descarga `/api/respaldo`, comprueba que la copia sirva y la guarda 90 días en la pestaña Actions. En un repositorio público, cualquiera con cuenta de GitHub puede descargarla. No tiene datos de visitantes.
+- **Restaurar.** Con la app detenida, copiá el archivo como `cauce.db` en el volumen de datos, con el usuario `node` como dueño, y volvé a iniciarla.
+
+GitHub desactiva las tareas programadas de un repositorio público tras 60 días sin actividad. Avisa antes por correo y se reactivan desde Actions.
+
 ## Verificación antes de compartir
 
 - Abrí `/healthz`. El estado `ok` confirma que las consultas recientes funcionaron. `degraded` indica que hay una fuente pendiente, una falla o un problema de almacenamiento. Cada fuente incluye el último éxito disponible en UTC. El código HTTP 200 solo indica que la aplicación responde.

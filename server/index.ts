@@ -2,7 +2,8 @@ import {createServer, type IncomingMessage, type ServerResponse} from 'node:http
 import {readFile, readdir} from 'node:fs/promises'
 import {extname, join, sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {current, currentForecast, currentModel, health, startMonitor} from './monitor'
+import {pipeline} from 'node:stream/promises'
+import {current, currentForecast, currentModel, health, openBackup, startMonitor} from './monitor'
 
 const root=fileURLToPath(new URL('./public/',import.meta.url))
 const mime:Record<string,string>={
@@ -16,6 +17,24 @@ for(const path of await readdir(root,{recursive:true})){
 }
 
 await startMonitor()
+
+let downloads=0
+async function sendBackup(req:IncomingMessage,res:ServerResponse){
+  // Pocas a la vez: la base puede crecer y no debe quitarle capacidad al panel.
+  const backup=downloads<2?await openBackup():undefined
+  if(!backup){
+    res.writeHead(503,{'Content-Type':'application/json; charset=UTF-8','Retry-After':'60'})
+    return void res.end(JSON.stringify({error:'El respaldo no está disponible ahora'}))
+  }
+  downloads++
+  try{
+    res.writeHead(200,{'Content-Type':'application/vnd.sqlite3','Content-Length':backup.size,'Content-Disposition':'attachment; filename="cauce-respaldo.db"'})
+    if(req.method==='HEAD'||!backup.size)return void res.end()
+    res.setTimeout(60_000,()=>res.destroy())
+    // Un lector que se va a mitad de camino no es un error del servidor.
+    await pipeline(backup.file.createReadStream({end:backup.size-1,autoClose:false}),res).catch(()=>res.destroy())
+  }finally{downloads--;await backup.file.close()}
+}
 
 async function handle(req:IncomingMessage,res:ServerResponse){
   res.setHeader('X-Content-Type-Options','nosniff')
@@ -34,6 +53,7 @@ async function handle(req:IncomingMessage,res:ServerResponse){
   try{url=new URL(req.url||'/','http://localhost')}catch{return json(400,{error:'URL inválida'})}
   const path=url.pathname
   if(path==='/healthz')return json(200,health())
+  if(path==='/api/respaldo')return sendBackup(req,res)
   if(path==='/api/estimaciones')return json(200,await currentForecast())
   if(path==='/api/modelo')return json(200,await currentModel())
   if(path==='/api/datos'){

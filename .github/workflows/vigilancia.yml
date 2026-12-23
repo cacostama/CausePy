@@ -1,0 +1,47 @@
+# Revisa el sitio cada 15 minutos y abre un solo aviso por problema. Lo cierra cuando el sitio vuelve.
+# Necesita el secreto SITE_URL. Los horarios de GitHub pueden atrasarse.
+name: Vigilancia
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/vigilancia.yml', 'scripts/vigilar.mjs']
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: vigilancia
+jobs:
+  revisar:
+    # Los secretos no llegan a los pull requests de copias ajenas del repositorio.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: control
+        run: node scripts/vigilar.mjs
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+          REPORT: vigilancia.md
+      - name: Abrir o cerrar el aviso
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ESTADO: ${{ steps.control.outputs.estado }}
+        run: |
+          abierto=$(gh issue list --label vigilancia --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ "$ESTADO" = mal ] && [ -z "$abierto" ]; then
+            gh label create vigilancia --description "Avisos automáticos del sitio" --color b3142a --force
+            printf '\n@%s\n' "$GITHUB_REPOSITORY_OWNER" >> vigilancia.md
+            gh issue create --title "El sitio necesita revisión" --body-file vigilancia.md --label vigilancia --assignee "$GITHUB_REPOSITORY_OWNER"
+          elif [ "$ESTADO" = bien ] && [ -n "$abierto" ]; then
+            gh issue close "$abierto" --comment "El sitio volvió a funcionar bien."
+          fi

@@ -1,4 +1,4 @@
-import {mkdir, readFile, rename, writeFile} from 'node:fs/promises'
+import {mkdir, open, readFile, rename, writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {links, localDay, type Entry} from '../lib/dmh'
@@ -18,6 +18,9 @@ const first=new Map<Source,Promise<void>>()
 const running=new Map<string,Promise<void>>()
 const retryAfter=new Map<string,number>()
 let forecast:ForecastFeed={bulletin:savedBulletin,state:'saved'}
+// Último éxito de cada fuente. Se conserva aunque el dato se retire por estar sin verificar.
+const succeeded=new Map<Source,number>()
+const since=new Date().toISOString()
 let diskOk=true
 let store:Store
 let durable=false
@@ -75,6 +78,7 @@ async function refresh(id:Source){
       if(id==='auto') keep(()=>store.saveLevels((data as Entry[]).flatMap(e=>e.level==null||e.maintenance||e.date>localDay(Date.now())?[]:[{station:e.id,day:e.date,cm:Math.round(e.level*100)}]),Date.now(),false))
     }
     failures.delete(id)
+    succeeded.set(id,Date.now())
   }catch(error){
     failures.add(id)
     if(id==='forecast'){
@@ -125,9 +129,18 @@ export function health(){
     const at=id==='forecast'?forecast.checked:records.get(id)?.at
     const fresh=at && Date.now()-at<=period[id]+30_000
     const ok=fresh && !failures.has(id) && (id==='forecast'?forecast.state==='verified':!records.get(id)?.archived)
-    return [id,{ok:Boolean(ok), lastSuccess:at?new Date(at).toISOString():null}]
+    const last=succeeded.get(id)??at
+    return [id,{ok:Boolean(ok), lastSuccess:last?new Date(last).toISOString():null}]
   }))
-  return {status:diskOk && Object.values(feeds).every(f=>f.ok)?'ok':'degraded',diskOk,feeds}
+  return {status:diskOk && Object.values(feeds).every(f=>f.ok)?'ok':'degraded',since,diskOk,feeds}
+}
+
+// La copia diaria, abierta para descargar. Solo tiene datos públicos de las fuentes y las predicciones.
+export async function openBackup(){
+  try{
+    const file=await open(backupFile(folder))
+    return {file,size:(await file.stat()).size}
+  }catch{return undefined}
 }
 
 export async function currentForecast(){

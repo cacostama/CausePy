@@ -32,6 +32,8 @@ header{background:#fff;border-bottom:1px solid var(--line)}
 .movable{touch-action:none;cursor:grab}.movable:active{cursor:grabbing}
 .base{background:url(/paraguay.svg) no-repeat center/100% 100%;position:absolute;transform:translate(-50%,-50%);pointer-events:none}
 .baselabel,.credits{position:absolute;pointer-events:none;white-space:nowrap;color:#788c8c;font-weight:bold;font-size:.82rem;letter-spacing:.14em;transform:translate(-50%,-50%)}.home{color:#879990;letter-spacing:.2em}.baselabel[class*=river]{font-size:.8rem;font-weight:400;letter-spacing:0;font-style:italic;color:#3679aa;transform:translate(-50%,-50%) rotate(68deg)}.baselabel.river2{transform:translate(-50%,-50%) rotate(-65deg)}.baselabel.river3{transform:translate(-50%,-50%) rotate(32deg)}
+.flow{position:absolute;pointer-events:none;line-height:0}.flow svg{width:17px;height:17px}.flow path,.flowkey path{fill:#0f5f9c;stroke:#fff;stroke-width:1.6;paint-order:stroke;stroke-linejoin:round}.flowkey svg{width:16px;height:16px}
+.course{display:flex;align-items:center;gap:7px;margin-top:9px;font-size:.88rem;color:#3679aa}.course svg{width:16px;height:16px;flex-shrink:0}
 .credits{right:0;bottom:0;padding:2px 7px;font-size:.75rem;background:#ffffffbd;letter-spacing:0;color:#526675;transform:none;font-weight:400}
 .daily{--mc:#1478d4}.auto,.weather{--mc:#008c7c}.aged{--mc:#8493a0}
 .marker{width:26px;height:26px;position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;border-radius:50%}

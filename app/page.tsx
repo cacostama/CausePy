@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from 'react'
 import {BookOpen,ChartNoAxesCombined,ChevronDown,ChevronRight,CloudRain,CloudSun,CloudLightning,Clock3,Info,List,Map as MapIcon,Phone,RefreshCw,Search,Star,TriangleAlert,Wind,Droplets,Waves,Thermometer,X,TrendingUp,TrendingDown,Minus,CircleAlert} from 'lucide-react'
 import {links,dmh,key,localDay,localTime,type Entry} from '@/lib/dmh'
 import {format,deltaLabel,timeLabel,old,shortDay,classification,freq,base,luque} from '@/lib/view'
+import {course} from '@/lib/flow'
 import {useData} from './useData'
 import Grafico from './Grafico'
 import Mapa from './Mapa'
@@ -62,6 +63,7 @@ function Details({data:d,star,pick}:{data:Data;star:React.ReactNode;pick:()=>voi
     <div className="diff"><Delta s={s}/><span>Variación diaria</span></div>
    </div>
    <Stamp s={s} now={now} archive={archived}/>
+   {course[s.sub]&&<div className="course"><Waves/>{course[s.sub]}</div>}
    {daily&&complete?<><Grafico points={points}/>{h.archived&&!archived&&<span className="outdated">Serie guardada</span>}</>:<div className="summary">
    <h3>{s.maintenance?'En mantenimiento':daily?'Evolución del nivel':'Medición automática'}</h3>
    <p>{daily?(!h.failed&&!h.data?'Consultando el historial…':'No hay una serie verificada para esta lectura.'):s.maintenance?'La DMH no informa lecturas en este momento.':'La DMH actualiza la tabla cada 10 minutos. La tabla indica la fecha, sin hora exacta para esta medición.'}</p>

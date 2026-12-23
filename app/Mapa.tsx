@@ -3,6 +3,8 @@ import {useEffect,useRef,useState} from 'react'
 import {Plus,Minus,Scan,CloudSun,Waves} from 'lucide-react'
 import type {Entry} from '@/lib/dmh'
 import {old,freq,format} from '@/lib/view'
+import {flow} from '@/lib/flow'
+const Arrow=()=><svg viewBox="-8 -8 16 16" aria-hidden="true"><path d="M-4.5 -5.5 6 0 -4.5 5.5 -2 0Z"/></svg>
 const labels:[string,number,number,string][]=[
  ['BOLIVIA',-63.85,-20.55,'c'],['BRASIL',-54.1,-21.8,'c'],['ARGENTINA',-61.9,-26.5,'c'],
  ['PARAGUAY',-60.42,-21.66,'home'],['Río Paraguay',-58.68,-21.47,'river1'],
@@ -48,6 +50,7 @@ export default function Mapa({list,selected,onChange,weather,onMode,now,archive}
  onPointerUp={()=>drag.current=null} onPointerCancel={()=>drag.current=null}>
  <div className="base" style={{width:2500*scale,height:1500*scale,left:midX,top:midY}}/>
  {labels.map(([name,lon,lat,c])=><span key={name} className={'baselabel '+c} style={project(lon,lat)}>{name}</span>)}
+ {!weather&&Object.values(flow).flat().map(([px,py,turn])=><span key={px+','+py} className="flow" style={{left:midX+px*scale,top:midY+py*scale,transform:`translate(-50%,-50%) rotate(${turn}deg)`}}><Arrow/></span>)}
  {stations.map((s,i)=>{
   const pos=project(s.lon!,s.lat!), is=s.id===selected?.id,hot=s.id===hover
   const stale=old(s,now)||archive.includes(s.kind)
@@ -75,6 +78,6 @@ export default function Mapa({list,selected,onChange,weather,onMode,now,archive}
  {!selected?.lat&&selected&&<div className="nopoint">Sin coordenadas para esta estación</div>}
  <span className="credits">Natural Earth</span>
  </div>
- <div className="legend">{!weather?<><span><i className="daily"/>Diaria</span><span><i className="auto"/>Automática</span></>:<span><i className="weather"/>Últimos 30 min</span>}<span><i className="aged"/>Sin dato reciente</span></div>
+ <div className="legend">{!weather?<><span><i className="daily"/>Diaria</span><span><i className="auto"/>Automática</span></>:<span><i className="weather"/>Últimos 30 min</span>}<span><i className="aged"/>Sin dato reciente</span>{!weather&&<span className="flowkey"><Arrow/>Hacia dónde corre el río</span>}</div>
  </section>
 }

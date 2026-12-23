@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es-PY">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cauce PY · Prototipo local</title>
+<link rel="stylesheet" href="/estilo.css"><script type="module" src="/main.js"></script>
+</head>
+<body>
+<header><strong>Cauce<span>PY</span></strong><em>Prototipo local</em>
+ <button id="motion"></button><nav><button data-view="rio" aria-pressed="true">Río en 3D</button><button data-view="tiempo" aria-pressed="false">Tiempo</button></nav></header>
+<main>
+ <section id="rio">
+  <div class="stage" id="rio-stage"><div class="stamp" id="origin"></div><div class="views"><button id="near">Ver la ciudad</button><button id="far">Ver toda la zona</button></div><div class="load" id="rioload">Armando el relieve…</div></div>
+  <aside>
+   <div class="cities" id="cities"></div>
+   <h1 id="title"></h1>
+   <div class="source" id="source"></div>
+   <div class="big" id="level"></div>
+   <input type="range" id="slider" step="1" aria-label="Nivel del río en centímetros">
+   <div class="ends"><span id="low"></span><span id="high"></span></div>
+   <div class="presets" id="presets"></div>
+   <dl><div id="widthrow"><dt>Ancho medio con agua</dt><dd id="width"></dd></div><div><dt id="arealabel">Superficie con agua</dt><dd id="area"></dd></div></dl>
+   <div class="key" id="key"></div>
+   <label class="check" id="tintrow"><input type="checkbox" id="tint" checked> Resaltar el agua que se suma</label><label class="check" id="diffrow" hidden><input type="checkbox" id="diff"> Marcar diferencias con la simulación</label><br><label class="check"><input type="checkbox" id="buildings" checked> Edificios</label>
+   <p class="small" id="count"></p>
+   <p class="caution" id="seennote" hidden></p>
+   <p class="caution strong"><b>Comparada con el satélite.</b> <span id="check"></span></p>
+   <p class="caution" id="modelnote"><b>Simulación, no un mapa de inundación.</b> Muestra hasta dónde llegaría el agua según la altura del terreno. No tiene en cuenta defensas, bombeo, desagües ni cuánto tarda en llegar. El terreno está exagerado 8 veces y los edificios 2, para que se noten; por eso los edificios se dibujan apoyados sobre el agua y su altura no indica cuánto se mojarían. El nivel real del relieve se conoce con ±2 m de margen: no sirve para saber si una casa se inunda.</p>
+  </aside>
+ </section>
+ <section id="tiempo" hidden>
+  <div class="stage" id="sky"><canvas id="clouds"></canvas><canvas id="wind"></canvas><canvas id="lines"></canvas><div id="places"></div><div class="stamp" id="stamp"></div><div class="load" id="skyload">Buscando la última imagen satelital…</div></div>
+  <div class="timeline"><button id="play" aria-label="Reproducir">▶</button><div class="track"><input type="range" id="time" step="5" aria-label="Hora"><div class="marks" id="marks"></div></div></div>
+  <div class="below"><div class="layers"><label class="check"><input type="checkbox" id="l-clouds" checked> Nubes</label><label class="check"><input type="checkbox" id="l-wind" checked> Viento</label><label class="check"><input type="checkbox" id="l-rain" checked> Lluvia</label></div><div id="here"></div></div>
+  <p class="note" id="skynote"></p>
+ </section>
+</main>
+<footer>Relieve: Copernicus GLO-30, © DLR e.V. 2010-2014 y © Airbus Defence and Space GmbH 2014-2018, provisto por la Unión Europea y la ESA. Imagen del terreno: <a href="https://s2maps.eu">Sentinel-2 cloudless</a> de EOX (Copernicus Sentinel 2016), CC BY 4.0. Agua vista por satélite: contiene datos modificados de Copernicus Sentinel-2 (2026). Nubes: GOES-East, NOAA y NASA GIBS. Viento y lluvia: <a href="https://open-meteo.com">Open-Meteo</a>, CC BY 4.0. Niveles: DMH. Edificios: © colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, vía OpenFreeMap y OpenMapTiles, y Microsoft Building Footprints, ODbL.</footer>
+</body></html>

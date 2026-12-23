@@ -1,3 +1,4 @@
+import {setDefaultAutoSelectFamilyAttemptTimeout} from 'node:net'
 import {dmh, links, history, localDay, notice, rivers, stations, status} from '../lib/dmh'
 import {publications, type ForecastFeed} from '../lib/forecast'
 import {latestPublication, parseReport} from '../lib/forecast-reader'
@@ -6,6 +7,10 @@ export type Source = keyof typeof links | 'forecast'
 export const period: Record<Source,number> = {
   notice:60_000, daily:600_000, auto:600_000, weather:180_000, status:600_000, forecast:1_800_000
 }
+
+// La DMH publica dos direcciones y a veces una no contesta. Node espera 250 ms antes de pasar a la siguiente,
+// menos de lo que tarda la conexión desde Europa, y terminaba abandonando la que sí funciona.
+setDefaultAutoSelectFamilyAttemptTimeout(1500)
 
 async function download(url:string, limit=3_000_000) {
   const res=await fetch(url, {

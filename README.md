@@ -80,6 +80,65 @@ Las proyecciones a 7 y 14 días se cuentan desde la fecha de emisión. El panel 
 
 Si hay un error de red, el servidor vuelve a intentar la consulta. Para niveles y clima se marca la última copia guardada. Ante una falla de verificación, se retiran los avisos y clasificaciones de riesgo. Una falla de red no significa que no haya peligro.
 
+En el mapa, el color de cada punto es la clasificación de SIAGUAPY y el triángulo indica si el nivel subió o bajó. Solo se asigna un estado si coinciden el puerto, la fecha y el nivel. SIAGUAPY clasifica seis puertos: los demás figuran sin clasificar, lo que no significa que no haya peligro. El botón de WhatsApp comparte la lectura con su fecha y un enlace directo a la estación (`/?estacion=2000086218`).
+
+## Predicción propia (experimental)
+
+Además del boletín, el panel calcula una predicción a 1, 3, 7 y 14 días para cinco puertos. Se muestra aparte y rotulada como experimental.
+
+- **Modelo.** Una regresión ridge suma los cambios de nivel de los últimos 14 días en las estaciones río arriba: `nivel(t+h) = nivel(t) + β₀ + Σ βⱼ·cambioⱼ`.
+- **Rango.** Es una predicción conforme: parte del error que no se superó en al menos el 90% de los casos pasados. Se ensancha cuando el río se mueve rápido o cuando fallan las últimas predicciones.
+- **Acierto.** Significa que la medición cayó dentro del rango, no que el valor central sea exacto. A más días, más ancho es el rango.
+- **Cuándo se publica un plazo.** Debe llegar al 90% en el examen desde 2019, en el 20% de días de mayor movimiento y en la crecida de 2026, y tener menos error que suponer que el nivel no cambia. Los demás figuran en evaluación.
+- **Límites.** No usa lluvias. La crecida de 2026 supera los niveles con los que aprendió el modelo. El método se ajustó en tres versiones mirando el mismo examen, así que la prueba más confiable es el acierto en vivo que se guarda en la base de datos.
+
+Para volver a entrenar, dejá correr el servidor para que complete `data/cauce.db` y ejecutá lo siguiente.
+
+```sh
+node scripts/historial.mjs
+node scripts/entrenar.mjs --guardar
+npm test
+```
+
+El historial viene de [ANA de Brasil](https://www.snirh.gov.br/hidroweb/) y, para Alberdi, de la serie pública de Puerto Formosa que difunde el [INA de Argentina](https://alerta.ina.gob.ar/). Guardá el directorio `data` para conservar el registro de aciertos.
+
+## Base de datos
+
+El servidor guarda en `data/cauce.db` (SQLite, incluido en Node.js) lo necesario para comprobar y mejorar las predicciones. No guarda datos de los visitantes.
+
+| Tabla | Contenido |
+| --- | --- |
+| `levels` y `corrections` | Nivel diario de cada estación y las lecturas que la DMH corrigió después |
+| `predictions` | Cada predicción emitida, incluidos los plazos en evaluación que no se muestran |
+| `bulletins` | Estimaciones del boletín oficial, para comparar |
+| `weather` | Temperatura, humedad, lluvia y viento, una fila por estación y hora |
+| `fetches` | Consultas correctas y fallidas por fuente y día |
+
+Para ver los aciertos y el estado de las fuentes, ejecutá `node scripts/informe.mjs`. En un VPS, copiá antes el respaldo a tu computadora y pasá su ruta.
+
+```sh
+docker compose cp app:/app/data/cauce-respaldo.db .
+node scripts/informe.mjs cauce-respaldo.db
+```
+
+- La primera vez se importa `archivo.json`, el formato anterior, sin borrarlo.
+- Cada día se renueva `cauce-respaldo.db`. Si la base se daña, se aparta y se usa ese respaldo. Está en el mismo disco, así que conviene copiarlo a otro lugar de vez en cuando.
+- La base no puede superar 2 GiB. Si no se puede escribir, el panel sigue funcionando y `/healthz` muestra `diskOk` en falso.
+
+## Vigilancia y respaldo externo
+
+Dos tareas de GitHub Actions controlan el sitio desde afuera. Solo funcionan desde la rama principal y necesitan el secreto `SITE_URL` con la dirección pública, sin barra final.
+
+```sh
+gh secret set SITE_URL --body https://rios.example.com
+```
+
+- **Vigilancia.** Cada 15 minutos, aproximadamente, revisa la página, el disco, el certificado y cuánto hace que cada fuente responde. Si algo falla en tres intentos, abre un aviso en Issues y lo asigna al dueño del repositorio. Lo cierra cuando todo vuelve a la normalidad.
+- **Respaldo diario.** Descarga `/api/respaldo`, comprueba que la copia sirva y la guarda 90 días en la pestaña Actions. En un repositorio público, cualquiera con cuenta de GitHub puede descargarla. No tiene datos de visitantes.
+- **Restaurar.** Con la app detenida, copiá el archivo como `cauce.db` en el volumen de datos, con el usuario `node` como dueño, y volvé a iniciarla.
+
+GitHub desactiva las tareas programadas de un repositorio público tras 60 días sin actividad. Avisa antes por correo y se reactivan desde Actions.
+
 ## Verificación antes de compartir
 
 - Abrí `/healthz`. El estado `ok` confirma que las consultas recientes funcionaron. `degraded` indica que hay una fuente pendiente, una falla o un problema de almacenamiento. Cada fuente incluye el último éxito disponible en UTC. El código HTTP 200 solo indica que la aplicación responde.

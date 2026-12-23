@@ -2,10 +2,13 @@
 import {useEffect,useState} from 'react'
 import {links,type Entry,type Notice,type Status,type Point} from '@/lib/dmh'
 import {savedBulletin,type ForecastFeed} from '@/lib/forecast'
-import {base,luque} from '@/lib/view'
+import type {ModelFeed} from '@/lib/model'
+import {base,classification,luque} from '@/lib/view'
+import {linkedStation} from '@/lib/share'
 type Packet<T>={data?:T;archived?:boolean;at?:number;failed?:boolean}
 type Feeds={daily:Packet<Entry[]>;auto:Packet<Entry[]>;weather:Packet<Entry[]>;notice:Packet<Notice>;status:Packet<Status[]>}
 const initial:Feeds={daily:{},auto:{},weather:{},notice:{},status:{}}
+const linked=linkedStation(location.search)
 const delays={daily:600000,auto:600000,weather:180000,status:600000,notice:60000}
 async function read<T=unknown>(id:string){
  const res=await fetch('/api/datos?feed='+encodeURIComponent(id),{cache:'no-store',signal:AbortSignal.timeout(16000)})
@@ -14,16 +17,17 @@ async function read<T=unknown>(id:string){
 }
 export function useData(){
  const [forecast,setForecast]=useState<ForecastFeed>({bulletin:savedBulletin,state:'loading'})
+ const [model,setModel]=useState<ModelFeed>()
  const [feeds,put]=useState<Feeds>(initial)
  const [now,setNow]=useState(0),[attempt,force]=useState(0),[busy,mark]=useState(true)
- const [weather,mode]=useState(false)
- const [river,chooseRiver]=useState(base),[met,chooseMet]=useState(luque)
+ const [weather,mode]=useState(linked.startsWith('met-'))
+ const [river,chooseRiver]=useState(linked&&!linked.startsWith('met-')?linked:base),[met,chooseMet]=useState(linked.startsWith('met-')?linked:luque)
  const [historical,series]=useState<Packet<{name:string;points:Point[]}>&{id?:string}>({})
  const list=[...(feeds.daily.data||[]),...(feeds.auto.data||[])],clima=feeds.weather.data||[]
  const entries=weather?clima:list
  const chosen=weather?met:river
  const ready=weather?feeds.weather:chosen.startsWith('auto-')?feeds.auto:feeds.daily
- const selected=entries.find(s=>s.id===chosen)||(ready.failed||ready.data?entries[0]:undefined)
+ const selected=entries.find(s=>s.id===chosen)||(ready.failed||ready.data?entries.find(s=>s.id===(weather?luque:base))||entries[0]:undefined)
  const id=selected?.kind==='daily'?selected.id:undefined
  useEffect(()=>{
   let alive=true
@@ -54,6 +58,8 @@ export function useData(){
   return ()=>{alive=false}
  },[id,selected?.date,selected?.level,attempt])
  function choose(s:Entry){
+  // Al elegir otra estación, el enlace compartido deja de corresponder.
+  if(location.search)history.replaceState(null,'',location.pathname+location.hash)
   mode(s.kind==='weather')
   if(s.kind==='weather')chooseMet(s.id);else chooseRiver(s.id)
  }
@@ -82,12 +88,19 @@ export function useData(){
   document.addEventListener('visibilitychange',check)
   return ()=>{alive=false;clearInterval(timer);window.removeEventListener('online',retry);document.removeEventListener('visibilitychange',check)}
  },[attempt])
+ useEffect(()=>{
+  let alive=true
+  fetch('/api/modelo',{cache:'no-store',signal:AbortSignal.timeout(16000)}).then(r=>r.ok?r.json():Promise.reject()).then((m:ModelFeed)=>{if(alive)setModel(m)}).catch(()=>{if(alive)setModel(undefined)})
+  return ()=>{alive=false}
+ },[feeds.daily.at,attempt])
  function selectPort(id:string){
   mode(false)
   chooseRiver(id)
  }
  const archive=(['daily','weather','auto'] as const).filter(k=>feeds[k].archived||feeds[k].failed||!!feeds[k].at&&now-(feeds[k].at||0)>delays[k]*2)
+ const statusReady=!!feeds.status.data&&now-(feeds.status.at||0)<1200000
+ const stateOf=(s:Entry)=>statusReady&&s.kind==='daily'&&!archive.includes(s.kind)?classification(s,feeds.status.data!,now):undefined
  const checkTimes=Object.values(feeds).flatMap(f=>f.at&&!f.archived?[f.at]:[])
  const lastCheck=checkTimes.length?Math.max(...checkTimes):0
- return {forecast,selectPort,entries,weather,mode,selected,choose,now,feeds,archive,lastCheck,busy,history:historical.id===id?historical:{},refresh:()=>force(x=>x+1)}
+ return {statusReady,stateOf,forecast,model,selectPort,entries,weather,mode,selected,choose,now,feeds,archive,lastCheck,busy,history:historical.id===id?historical:{},refresh:()=>force(x=>x+1)}
 }

@@ -13,4 +13,8 @@ export function classification(s:Entry,states:Status[],now:number){
  if(s.kind!=='daily'||s.sub!=='Río Paraguay'||old(s,now))return
  return states.find(t=>key(t.name)===key(s.name)&&t.day===s.date&&s.level===t.level)?.state
 }
+// Clase de color de un estado de SIAGUAPY. Un estado desconocido no recibe color.
+export const levels=[['normal','Normal'],['alerta','Alerta'],['critico','Crítico'],['desastre','Desastre']] as const
+export const stateClass=(state?:string)=>levels.find(([k])=>k===key(state||''))?.[0]
+export const trend=(n:number|null|undefined)=>n==null?undefined:n>0?'sube':n<0?'baja':'sin cambio'
 export const deltaLabel=(n:number|null|undefined)=>n==null?'Sin dato':n===0?'Sin cambio':(n>0?'+':'−')+format(Math.abs(n),0)+' cm'

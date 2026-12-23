@@ -5,6 +5,7 @@ import {key,localDay,type Point} from '@/lib/dmh'
 import {shortDay,base} from '@/lib/view'
 import {addDays,change,forecastPhase,gaugeReading,metres,publications,type Bulletin,type Projection} from '@/lib/forecast'
 import type {useData} from './useData'
+import Modelo from './Modelo'
 type Data=ReturnType<typeof useData>
 type Reading=ReturnType<typeof gaugeReading>
 const dayMs=86400000
@@ -118,5 +119,6 @@ export default function Estimaciones({data:d}:{data:Data}){
    </div>
    <div className="fc-foot"><Info/><span><strong>Margen informado de ±{b.margin} cm.</strong> El nivel real puede quedar fuera de ese rango. La línea punteada une las fechas del informe y no predice los días intermedios ni qué barrios se inundarán.</span></div>
   </>}
+  {today&&<Modelo feed={d.model} id={active.id} name={active.name} history={hist&&selected?.id===active.id&&key(hist.name)===key(active.name)?hist.points:[]}/>}
  </section>
 }

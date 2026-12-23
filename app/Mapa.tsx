@@ -2,7 +2,11 @@
 import {useEffect,useRef,useState} from 'react'
 import {Plus,Minus,Scan,CloudSun,Waves} from 'lucide-react'
 import type {Entry} from '@/lib/dmh'
-import {old,freq,format} from '@/lib/view'
+import {old,freq,format,levels,stateClass,trend} from '@/lib/view'
+import {flow} from '@/lib/flow'
+const Arrow=()=><svg viewBox="-8 -8 16 16" aria-hidden="true"><path d="M-4.5 -5.5 6 0 -4.5 5.5 -2 0Z"/></svg>
+const marks:Record<string,string>={sube:'M0 -4 4.4 3.4H-4.4Z',baja:'M0 4 4.4 -3.4H-4.4Z','sin cambio':'M-4 -1.2H4V1.2H-4Z'}
+const Trend=({way}:{way:string})=><svg className="trend" viewBox="-5 -5 10 10" aria-hidden="true"><path d={marks[way]}/></svg>
 const labels:[string,number,number,string][]=[
  ['BOLIVIA',-63.85,-20.55,'c'],['BRASIL',-54.1,-21.8,'c'],['ARGENTINA',-61.9,-26.5,'c'],
  ['PARAGUAY',-60.42,-21.66,'home'],['Río Paraguay',-58.68,-21.47,'river1'],
@@ -12,8 +16,8 @@ const sides:Record<string,string>={'Asunción':'left','Bahía Negra':'right','Co
 const main=['Concepción','Asunción','Bahía Negra','Pilar','Encarnación','Ciudad del Este','Luque']
 const x=(lon:number)=>(lon+58.45)*91.7
 const y=(lat:number)=>(-lat-23.45)*100
-type Props={list:Entry[];selected?:Entry;onChange:(e:Entry)=>void;weather:boolean;onMode:(m:boolean)=>void;now:number;archive:string[]}
-export default function Mapa({list,selected,onChange,weather,onMode,now,archive}:Props){
+type Props={list:Entry[];selected?:Entry;onChange:(e:Entry)=>void;weather:boolean;onMode:(m:boolean)=>void;now:number;archive:string[];stateOf:(e:Entry)=>string|undefined;statusReady:boolean}
+export default function Mapa({list,selected,onChange,weather,onMode,now,archive,stateOf,statusReady}:Props){
  const el=useRef<HTMLDivElement>(null)
  const [box,size]=useState({w:700,h:470})
  const [zoom,setZoom]=useState(1)
@@ -48,19 +52,22 @@ export default function Mapa({list,selected,onChange,weather,onMode,now,archive}
  onPointerUp={()=>drag.current=null} onPointerCancel={()=>drag.current=null}>
  <div className="base" style={{width:2500*scale,height:1500*scale,left:midX,top:midY}}/>
  {labels.map(([name,lon,lat,c])=><span key={name} className={'baselabel '+c} style={project(lon,lat)}>{name}</span>)}
+ {!weather&&Object.values(flow).flat().map(([px,py,turn])=><span key={px+','+py} className="flow" style={{left:midX+px*scale,top:midY+py*scale,transform:`translate(-50%,-50%) rotate(${turn}deg)`}}><Arrow/></span>)}
  {stations.map((s,i)=>{
   const pos=project(s.lon!,s.lat!), is=s.id===selected?.id,hot=s.id===hover
   const stale=old(s,now)||archive.includes(s.kind)
+  const state=stateOf(s),tone=stateClass(state),way=s.kind==='weather'||stale?undefined:trend(s.delta)
+  const about=s.name+' · '+freq(s)+(state?' · '+state:'')+(way?' · '+way:'')
   const label=(is||hot||(!seen.includes(s.name)&&(!weather||!stale)&&sides[s.name]&&(!narrow||main.includes(s.name)||zoom>1)&&!(s.kind==='auto'&&['Pilar','Alberdi'].includes(s.name))&&(!weather||main.includes(s.name)||zoom>=2)))
   if(!stale||!weather)seen.push(s.name)
-  const side=pos.left<110?'right':pos.left>box.w-130?'left':sides[s.name]||'right'
+  const side=pos.left<110?'right':pos.left>box.w-130?(s.name==='Encarnación'&&!is&&!hot?'above':'left'):sides[s.name]||'right'
   const value=s.kind==='weather'?format(s.temp)+' °C':format(s.level,2)+' m'
-  return <button key={s.id} style={{...pos,zIndex:hot?55:is?40:stale?2:label?15:s.kind==='daily'?8:5}}
-   className={'marker '+(stale?'aged':s.kind)+(is?' chosen':'')} aria-pressed={is}
-   aria-label={s.name+' · '+freq(s)} title={s.name+' · '+s.sub+' · '+freq(s)}
+  return <button key={s.id} style={{...pos,zIndex:hot?55:is?40:stale?2:label?15:tone?9:s.kind==='daily'?8:5}}
+   className={'marker '+(stale?'aged':s.kind)+(tone?' '+tone:'')+(is?' chosen':'')} aria-pressed={is}
+   aria-label={about} title={about+' · '+s.sub}
    onPointerEnter={e=>{if(e.pointerType==='mouse')over(s.id)}} onPointerLeave={()=>over('')} onFocus={()=>over(s.id)} onBlur={()=>over('')}
    onClick={()=>{over('');onChange(s)}}>
-   <i/>{label&&<span className={'pinname '+side+(is||hot?' selected':'')}>{s.name}{(hot||is)&&!stale&&value[0]!=='—'?<em>{value}</em>:null}</span>}
+   <i/>{way&&<Trend way={way}/>}{label&&<span className={'pinname '+side+(is||hot?' selected':'')}>{s.name}{(hot||is)&&!stale&&value[0]!=='—'?<em>{value}{state?' · '+state:''}</em>:null}</span>}
   </button>
  })}
  <div className="modes">
@@ -75,6 +82,6 @@ export default function Mapa({list,selected,onChange,weather,onMode,now,archive}
  {!selected?.lat&&selected&&<div className="nopoint">Sin coordenadas para esta estación</div>}
  <span className="credits">Natural Earth</span>
  </div>
- <div className="legend">{!weather?<><span><i className="daily"/>Diaria</span><span><i className="auto"/>Automática</span></>:<span><i className="weather"/>Últimos 30 min</span>}<span><i className="aged"/>Sin dato reciente</span></div>
+ <div className="legend">{!weather?<>{statusReady?<><b>Estado según SIAGUAPY</b>{levels.map(([k,name])=><span key={k}><i className={k}/>{name}</span>)}</>:<b>Estados de SIAGUAPY sin verificar</b>}<span><i className="daily"/>Sin clasificar</span></>:<span><i className="weather"/>Últimos 30 min</span>}<span><i className="aged"/>Sin dato reciente</span>{!weather&&<><span><Trend way="sube"/>Sube</span><span><Trend way="baja"/>Baja</span></>}{!weather&&<span className="flowkey"><Arrow/>Hacia dónde corre el río</span>}</div>
  </section>
 }
